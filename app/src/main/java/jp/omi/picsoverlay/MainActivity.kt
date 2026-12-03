@@ -22,6 +22,7 @@ import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 
 // 設定と状態の確認の画面（札そのものは ScanService が出す）
@@ -29,7 +30,7 @@ class MainActivity : Activity() {
     private val h = Handler(Looper.getMainLooper())
     private lateinit var status: TextView
     private lateinit var list: TextView
-    private lateinit var runBtn: Button
+    private lateinit var onSw: Switch
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -57,6 +58,19 @@ class MainActivity : Activity() {
         root.addView(TextView(this).apply { text = "信号オーバーレイ"; textSize = 22f; setTypeface(typeface, Typeface.BOLD) })
         note("高度化PICSの交差点が流している歩行者用信号の電波を拾い、画面の隅に小さく重ねて出します。対応交差点の近く（数十m）に来た時だけ出ます。")
 
+        // いちばん上に ON/OFF。OFFにすると受信をやめ、本体が起動しても始めない
+        onSw = Switch(this).apply {
+            text = "信号の表示"; textSize = 20f; setTypeface(typeface, Typeface.BOLD)
+            setPadding(0, dp(16), 0, dp(8)); isChecked = sp.getBoolean("on", true)
+            setOnCheckedChangeListener { _, v ->
+                sp.edit().putBoolean("on", v).apply()
+                if (v) { if (!ScanService.running) Prefs.start(this@MainActivity) }
+                else Prefs.send(this@MainActivity, ScanService.ACTION_STOP)
+                h.postDelayed({ refresh() }, 400)
+            }
+        }
+        root.addView(onSw)
+
         status = TextView(this).apply { textSize = 14f; setPadding(0, dp(12), 0, 0) }
         root.addView(status)
 
@@ -66,10 +80,7 @@ class MainActivity : Activity() {
             if (Build.VERSION.SDK_INT >= 23)
                 startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         }
-        runBtn = btn("開始") {
-            if (ScanService.running) Prefs.send(this, ScanService.ACTION_STOP) else Prefs.start(this)
-            h.postDelayed({ refresh() }, 400)
-        }
+        note("許可が終わったら、上の「信号の表示」をONにしてください。")
 
         title("札の位置")
         val corners = listOf("tr" to "右上", "tl" to "左上", "br" to "右下", "bl" to "左下")
@@ -96,10 +107,6 @@ class MainActivity : Activity() {
 
         title("そのほか")
         root.addView(CheckBox(this).apply {
-            text = "本体が起動したら自動で開始"; isChecked = sp.getBoolean("auto", true)
-            setOnCheckedChangeListener { _, v -> sp.edit().putBoolean("auto", v).apply() }
-        })
-        root.addView(CheckBox(this).apply {
             text = "デモ（架空の信号を出して札の見た目を確かめる）"; isChecked = sp.getBoolean("demo", false)
             setOnCheckedChangeListener { _, v -> sp.edit().putBoolean("demo", v).apply()
                 if (!v) ScanService.inters.remove("00000001") }
@@ -113,7 +120,11 @@ class MainActivity : Activity() {
         setContentView(ScrollView(this).apply { addView(root) })
     }
 
-    override fun onResume() { super.onResume(); h.post(loop) }
+    override fun onResume() {
+        super.onResume()
+        if (Prefs.get(this).getBoolean("on", true) && !ScanService.running && hasPerms() && canOverlay()) Prefs.start(this)
+        h.post(loop)
+    }
     override fun onPause() { h.removeCallbacks(loop); super.onPause() }
     override fun onRequestPermissionsResult(rc: Int, p: Array<out String>, r: IntArray) { refresh() }
 
@@ -133,7 +144,6 @@ class MainActivity : Activity() {
         lines += if (ScanService.running) "● 受信中（受け取った電波 ${ScanService.packets} 件）" else "○ 停止中"
         ScanService.lastErr?.let { lines += "！ $it" }
         status.text = lines.joinToString("\n")
-        runBtn.text = if (ScanService.running) "停止" else "開始"
 
         val now = SystemClock.elapsedRealtime()
         val xs = ScanService.inters.values.sortedByDescending { it.seenT }
