@@ -108,7 +108,7 @@ class MainActivity : Activity() {
         title("受信した交差点")
         list = TextView(this).apply { textSize = 13f; typeface = Typeface.MONOSPACE }
         root.addView(list)
-        note("\n札の見方：赤い目盛りが車の赤の残りの目安です。減っていき、なくなるとまもなく青です。止まっている時だけ出ます。表示は目安なので、発進は実際の信号を見てください。走っている間は動画を見ないでください。")
+        note("\n札の見方：赤い目盛りが車の赤の残りの目安です。減っていき、なくなるとまもなく青です。対応交差点の近くでだけ出ます。表示は目安なので、発進は実際の信号を見てください。走っている間は動画を見ないでください。")
 
         setContentView(ScrollView(this).apply { addView(root) })
     }

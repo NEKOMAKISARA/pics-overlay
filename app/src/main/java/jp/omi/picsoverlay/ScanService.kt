@@ -16,9 +16,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
-import android.location.Location
-import android.location.LocationListener
-import android.location.LocationManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -51,17 +48,6 @@ class ScanService : Service() {
     private var scanner: BluetoothLeScanner? = null
     private var scanStartT = 0L
     private var demoStep = 0
-    // 車の速さ（GPS）。止まっている時だけ札を出す。取れない時は止まっている扱い
-    @Volatile private var speedKmh = -1f
-    @Volatile private var speedT = 0L
-    private val locL = object : LocationListener {
-        override fun onLocationChanged(l: Location) {
-            speedKmh = if (l.hasSpeed()) l.speed * 3.6f else -1f; speedT = SystemClock.elapsedRealtime()
-        }
-        @Deprecated("") override fun onStatusChanged(p: String?, s: Int, b: android.os.Bundle?) {}
-        override fun onProviderEnabled(p: String) {}
-        override fun onProviderDisabled(p: String) {}
-    }
 
     private val cb = object : ScanCallback() {
         override fun onScanResult(type: Int, r: ScanResult) = handle(r)
@@ -84,7 +70,6 @@ class ScanService : Service() {
         goForeground()
         addOverlay()
         startScan()
-        startGps()
         h.post(tick)
     }
 
@@ -99,7 +84,6 @@ class ScanService : Service() {
     override fun onDestroy() {
         h.removeCallbacksAndMessages(null)
         stopScan()
-        try { getSystemService(LocationManager::class.java)?.removeUpdates(locL) } catch (_: Exception) {}
         view?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         view = null
         running = false
@@ -179,15 +163,6 @@ class ScanService : Service() {
     }
 
     @SuppressLint("MissingPermission")
-    private fun startGps() {
-        try {
-            val lm = getSystemService(LocationManager::class.java) ?: return
-            if (lm.allProviders.contains(LocationManager.GPS_PROVIDER))
-                lm.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, locL, Looper.getMainLooper())
-        } catch (_: Exception) {}
-    }
-
-    @SuppressLint("MissingPermission")
     private fun stopScan() {
         try { scanner?.stopScan(cb) } catch (_: Exception) {}
         scanner = null; scanning = false
@@ -212,16 +187,12 @@ class ScanService : Service() {
 
     private fun render(now: Long) {
         val v = view ?: return
-        val sp = Prefs.get(this)
-        // 走っている間は出さない（GPSの速さが10km/hを超えたら。デモの時は常に出す）
-        val demo = sp.getBoolean("demo", false)
-        val moving = !demo && speedKmh > 10f && now - speedT < 5000
         // 信号を受け取っている交差点のうち、電波が一番強い所（＝一番近い所）
         val best = inters.values.filter { now - it.sigT < SHOW_MS && it.sigs.isNotEmpty() }.maxByOrNull { it.rssi }
         val active = best?.sigs?.mapIndexedNotNull { k, s ->
             if (s.state == Pics.St.RED || s.state == Pics.St.GREEN || s.state == Pics.St.BLINK) (k + 1) to s else null
         } ?: emptyList()
-        if (best == null || active.isEmpty() || moving) { if (v.visibility != View.GONE) v.visibility = View.GONE; return }
+        if (best == null || active.isEmpty()) { if (v.visibility != View.GONE) v.visibility = View.GONE; return }
 
         // 青になっている歩行者信号（＝前を横切る横断歩道）の目盛りを、そのまま車の赤の残りとして出す。
         // 青が1つもない時は目盛り0（もうすぐ青）。両方青の時（歩車分離など）は出さない
