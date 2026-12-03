@@ -75,7 +75,11 @@ class ScanService : Service() {
 
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
         when (i?.action) {
-            ACTION_STOP -> { stopSelf(); return START_NOT_STICKY }
+            ACTION_STOP -> {
+                // 通知の「止める」から来た時は、次に起動した時も始めない（アプリのスイッチもOFFになる）
+                if (i.getBooleanExtra("off", false)) Prefs.get(this).edit().putBoolean("on", false).apply()
+                stopSelf(); return START_NOT_STICKY
+            }
             ACTION_REFRESH -> applyPrefs()
         }
         return START_STICKY
@@ -98,8 +102,14 @@ class ScanService : Service() {
         } else @Suppress("DEPRECATION") Notification.Builder(this)
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        // 通知から、アプリを開かずにすぐ止められるようにする
+        val stop = PendingIntent.getService(this, 1,
+            Intent(this, ScanService::class.java).setAction(ACTION_STOP).putExtra("off", true),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        @Suppress("DEPRECATION")
         val n = b.setSmallIcon(R.drawable.ic_launcher).setContentTitle("信号オーバーレイ")
-            .setContentText("信号の電波を受信しています").setContentIntent(open).setOngoing(true).build()
+            .setContentText("信号の電波を受信しています").setContentIntent(open).setOngoing(true)
+            .addAction(Notification.Action.Builder(null, "止める", stop).build()).build()
         try {
             if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
             else startForeground(1, n)

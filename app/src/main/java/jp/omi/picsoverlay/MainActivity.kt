@@ -122,6 +122,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        onSw.isChecked = Prefs.get(this).getBoolean("on", true) // 通知から止めた時に合わせる
         if (Prefs.get(this).getBoolean("on", true) && !ScanService.running && hasPerms() && canOverlay()) Prefs.start(this)
         h.post(loop)
     }
