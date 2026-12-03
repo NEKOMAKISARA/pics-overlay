@@ -17,21 +17,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
-      - name: 署名の鍵
-        env:
-          KS_B64: ${{ secrets.KS_B64 }}
-        run: |
-          if [ -n "$KS_B64" ]; then
-            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/ks.jks"
-            echo "KS_PATH=$RUNNER_TEMP/ks.jks" >> "$GITHUB_ENV"
-          fi
       - name: APKを作る
         env:
           VERSION_CODE: ${{ github.run_number }}
-          KS_PASS: ${{ secrets.KS_PASS }}
         run: |
-          if [ -n "$KS_PATH" ]; then gradle --no-daemon :app:assembleRelease; cp app/build/outputs/apk/release/app-release.apk pics-overlay.apk
-          else gradle --no-daemon :app:assembleDebug; cp app/build/outputs/apk/debug/app-debug.apk pics-overlay.apk; fi
+          gradle --no-daemon :app:assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk pics-overlay.apk
       - uses: actions/upload-artifact@v4
         with:
           name: pics-overlay

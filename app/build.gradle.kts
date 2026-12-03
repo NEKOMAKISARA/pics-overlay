@@ -15,22 +15,19 @@ android {
         versionName = "1.0." + (System.getenv("VERSION_CODE") ?: "1")
     }
 
-    // 署名の鍵はGitHubのSecretから渡す（毎回同じ鍵で署名するので、上書きインストールできる）
+    // 署名の鍵はリポジトリに置いてある（個人で入れるだけのアプリなので）。毎回同じ鍵で署名するので、上書きインストールできる
     signingConfigs {
         create("rel") {
-            val ks = System.getenv("KS_PATH")
-            if (ks != null) {
-                storeFile = file(ks)
-                storePassword = System.getenv("KS_PASS")
-                keyAlias = "pics"
-                keyPassword = System.getenv("KS_PASS")
-            }
+            storeFile = rootProject.file("signing/pics.jks")
+            storePassword = "picsoverlay"
+            keyAlias = "pics"
+            keyPassword = "picsoverlay"
         }
     }
     buildTypes {
         release {
             isMinifyEnabled = false
-            if (System.getenv("KS_PATH") != null) signingConfig = signingConfigs.getByName("rel")
+            signingConfig = signingConfigs.getByName("rel")
         }
     }
     compileOptions {
