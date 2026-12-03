@@ -100,6 +100,10 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, v -> sp.edit().putBoolean("auto", v).apply() }
         })
         root.addView(CheckBox(this).apply {
+            text = "詳しく（受け取った歩行者信号も札に出す）"; isChecked = sp.getBoolean("raw", false)
+            setOnCheckedChangeListener { _, v -> sp.edit().putBoolean("raw", v).apply() }
+        })
+        root.addView(CheckBox(this).apply {
             text = "デモ（架空の信号を出して札の見た目を確かめる）"; isChecked = sp.getBoolean("demo", false)
             setOnCheckedChangeListener { _, v -> sp.edit().putBoolean("demo", v).apply()
                 if (!v) ScanService.inters.remove("00000001") }
@@ -108,7 +112,8 @@ class MainActivity : Activity() {
         title("受信した交差点")
         list = TextView(this).apply { textSize = 13f; typeface = Typeface.MONOSPACE }
         root.addView(list)
-        note("\n札の見方：番号は交差点の中の信号の番号（1・2がどの向きかは交差点ごとに違います）。目盛りは残りの目安で、減っていくと切り替わりが近いです。\n\n走っている間は動画を見ないでください。")
+        note("\n札の見方：赤で止まっている時、前を横切る横断歩道は青になっています。それが「横が青」→「横が点滅」と進み、目盛りが減っていきます。横が赤になったら「まもなく青」です（数秒後に自分が青）。\n" +
+            "走っている間（GPSで10km/h以上）は札を出しません。歩行者と車が別々に動く交差点（歩車分離・スクランブル）では読み取れません。表示は目安なので、発進は必ず実際の信号を見てください。\n\n走っている間は動画を見ないでください。")
 
         setContentView(ScrollView(this).apply { addView(root) })
     }
