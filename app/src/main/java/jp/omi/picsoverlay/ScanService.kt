@@ -62,9 +62,6 @@ class ScanService : Service() {
         override fun onProviderEnabled(p: String) {}
         override fun onProviderDisabled(p: String) {}
     }
-    // 交差点ごとの「横の歩行者信号（自分の前を横切る横断歩道）」の番号と、それが赤になった時刻
-    private class Watch { var cross = -1; var redT = 0L }
-    private val watch = HashMap<String, Watch>()
 
     private val cb = object : ScanCallback() {
         override fun onScanResult(type: Int, r: ScanResult) = handle(r)
@@ -226,28 +223,11 @@ class ScanService : Service() {
         } ?: emptyList()
         if (best == null || active.isEmpty() || moving) { if (v.visibility != View.GONE) v.visibility = View.GONE; return }
 
-        // 車の青までを、横の歩行者信号から出す：
-        //  自分が赤で止まっている時、前を横切る横断歩道は青（横の道の車と一緒に動く）。
-        //  それが 青 → 点滅 → 赤 になると、横の道の車が黄・赤になり、数秒で自分が青になる。
-        val w = watch.getOrPut(best.id) { Watch() }
+        // 青になっている歩行者信号（＝前を横切る横断歩道）の目盛りを、そのまま車の赤の残りとして出す。
+        // 青が1つもない時は目盛り0（もうすぐ青）。両方青の時（歩車分離など）は出さない
         val goes = active.filter { it.second.state != Pics.St.RED }
-        val car: OverlayView.Car = when {
-            goes.size == 1 && w.cross > 0 && w.redT > 0 && goes[0].first != w.cross ->
-                // 横が赤になった後に、別の歩行者信号が青になった ＝ 自分の向きが青になった
-                OverlayView.Car(OverlayView.Phase.GO, -1)
-            goes.size == 1 -> {           // 青（点滅）が1つだけ ＝ それが横の歩行者信号
-                w.cross = goes[0].first; w.redT = 0L
-                val s = goes[0].second
-                OverlayView.Car(if (s.state == Pics.St.BLINK) OverlayView.Phase.BLINK else OverlayView.Phase.GREEN, s.remain)
-            }
-            goes.isEmpty() && w.cross > 0 -> { // 横が赤になった ＝ もうすぐ自分が青
-                if (w.redT == 0L) w.redT = now
-                if (now - w.redT < 40_000) OverlayView.Car(OverlayView.Phase.SOON, -1) // 右折矢印の間も待つ
-                else OverlayView.Car(OverlayView.Phase.UNKNOWN, -1)
-            }
-            else -> OverlayView.Car(OverlayView.Phase.UNKNOWN, -1) // 両方青・両方赤（歩車分離など）は分からない
-        }
-        v.set(best.name, car, if (sp.getBoolean("raw", false)) active else emptyList(), now - best.sigT > STALE_MS)
+        if (goes.size > 1) { if (v.visibility != View.GONE) v.visibility = View.GONE; return }
+        v.set(if (goes.isEmpty()) 0 else maxOf(0, goes[0].second.remain), now - best.sigT > STALE_MS)
         if (v.visibility != View.VISIBLE) v.visibility = View.VISIBLE
     }
 }
